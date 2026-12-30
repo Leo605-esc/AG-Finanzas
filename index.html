@@ -28,7 +28,7 @@ if(!r.data.length){gen++;pon(K+yo,{d:copia,pend:false});await bajarNube();return
 marca=t;if(n!=ver)return;pon(K+yo,{d:copia,pend:false,marca});aviso('Guardado en la nube')}).catch(()=>aviso('Sin conexión: guardado solo en este equipo'))}
 async function bajarNube(){const{data}=await sb.from('datos').select('d,actualizado').maybeSingle();if(data&&data.actualizado!=marca){D=data.d;marca=data.actualizado;ed=null;pon(K+uid,{d:D,pend:false,marca});draw()}}
 const save=()=>{subir();draw()};
-async function abrir(u){uid=u.id;const local=lee(K+uid);const{data,error}=await sb.from('datos').select('d,actualizado').maybeSingle();
+async function abrir(u){uid=u.id;if(localStorage.getItem('huella'))localStorage.huellaUid=uid;const local=lee(K+uid);const{data,error}=await sb.from('datos').select('d,actualizado').maybeSingle();
 marca=data?data.actualizado:null;
 if(local&&local.pend){D=local.d;marca=local.marca||marca;subir()}else if(data){D=data.d;pon(K+uid,{d:D,pend:false,marca})}else if(local){D=local.d}else if(!error){const viejo=lee(K);D=viejo||nuevo();subir();if(viejo)localStorage.removeItem(K)}else{uid=null;$('msg').textContent='No pude cargar tus datos. Revisa tu internet e intenta de nuevo.';return}
 $('login').hidden=true;$('app').hidden=false;$('pass').value='';tab='Inicio';draw()}
@@ -37,9 +37,12 @@ const{data,error}=reg?await sb.auth.signUp({...c,options:{emailRedirectTo:locati
 if(error)return m.textContent='No se pudo: '+error.message;
 if(!data.session)return m.textContent='Revisa tu correo para confirmar la cuenta y luego pulsa Entrar.';m.textContent='';abrir(data.user)}
 async function activarHuella(){try{const c=await navigator.credentials.create({publicKey:{challenge:crypto.getRandomValues(new Uint8Array(32)),rp:{name:'AG Finanzas'},user:{id:new TextEncoder().encode(uid),name:'AG Finanzas',displayName:'AG Finanzas'},pubKeyCredParams:[{type:'public-key',alg:-7},{type:'public-key',alg:-257}],authenticatorSelection:{authenticatorAttachment:'platform',userVerification:'required'}}});
-localStorage.huella=btoa(String.fromCharCode(...new Uint8Array(c.rawId)));Object.keys(sessionStorage).filter(k=>k.startsWith('sb-')).forEach(k=>{localStorage[k]=sessionStorage[k];sessionStorage.removeItem(k)});alert('Huella activada en este celular')}catch(e){alert('No se pudo activar la huella en este celular')}}
+localStorage.huellaUid=uid;localStorage.huella=btoa(String.fromCharCode(...new Uint8Array(c.rawId)));Object.keys(sessionStorage).filter(k=>k.startsWith('sb-')).forEach(k=>{localStorage[k]=sessionStorage[k];sessionStorage.removeItem(k)});alert('Huella activada en este celular')}catch(e){alert('No se pudo activar la huella en este celular')}}
 async function conHuella(){try{await navigator.credentials.get({publicKey:{challenge:crypto.getRandomValues(new Uint8Array(32)),userVerification:'required',allowCredentials:[{type:'public-key',id:Uint8Array.from(atob(localStorage.huella),c=>c.charCodeAt(0))}]}})}catch(e){return $('msg').textContent='Huella no reconocida. Usa tu contraseña.'}
-const{data}=await sb.auth.getSession();if(data.session)abrir(data.session.user);else $('msg').textContent='La sesión venció. Entra con tu contraseña.'}
+const id=localStorage.huellaUid,local=id&&lee(K+id);
+if(!local)return $('msg').textContent='Entra una vez con internet y tu contraseña, y activa la huella.';
+uid=id;D=local.d;marca=local.marca||null;$('login').hidden=true;$('app').hidden=false;tab='Inicio';draw();aviso('Copia de este celular');sincronizar()}
+function sincronizar(){if(!uid)return;if((lee(K+uid)||{}).pend)subir();else cola=cola.then(async()=>{await bajarNube();if(navigator.onLine)aviso('')}).catch(()=>{})}
 async function salir(){await cola;localStorage.removeItem('huella');await sb.auth.signOut({scope:'local'});location.reload()}
 const cats=['Comida','Transporte','Casa','Salud','Escuela','Diversión','Sueldo','Otros'];
 const saldo=n=>D.c.find(c=>c.n==n).i+D.t.reduce((s,t)=>s+(t.a==n?(t.k=='Ingreso'?t.q:-t.q):0)+(t.k=='Transferencia'&&t.d==n?t.q:0),0);
@@ -104,6 +107,9 @@ function resp(){bajar('respaldo-agfin.json',JSON.stringify(D))}
 async function rest(f){try{const d=JSON.parse(await f.text());if(!d.c||!d.t)throw 0;Object.assign(d,{p:d.p||{},f:d.f||[],m:d.m||[]});if(confirm('Esto reemplaza tus datos. ¿Seguir?')){D=d;save()}}catch(e){alert('Ese archivo no es un respaldo válido')}}
 if(localStorage.getItem('huella'))$('bh').hidden=false;else sb.auth.getSession().then(({data})=>{if(data.session)abrir(data.session.user)});
 document.addEventListener('visibilitychange',()=>{$('velo').hidden=!document.hidden;if(!document.hidden&&uid&&!(lee(K+uid)||{}).pend)cola=cola.then(bajarNube).catch(()=>{})});
-addEventListener('online',()=>{if(uid)subir()});
+addEventListener('online',sincronizar);
+const tapar=v=>$('velo').hidden=!v;
+addEventListener('blur',()=>tapar(true));addEventListener('pagehide',()=>tapar(true));document.addEventListener('freeze',()=>tapar(true));
+addEventListener('focus',()=>tapar(false));addEventListener('pageshow',()=>tapar(false));$('velo').onclick=()=>tapar(false);
 if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js');
 </script></body></html>
